@@ -11,6 +11,13 @@ import OpportunityLaunchpad from './components/OpportunityLaunchpad';
 
 const STORAGE_KEY = 'pathloom_student_state_v1';
 
+function createSessionId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `ss-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export default function App() {
   const [savedLoaded, setSavedLoaded] = useState(false);
   const [view, setView] = useState('landing');
@@ -32,12 +39,17 @@ export default function App() {
   const [projectsData, setProjectsData] = useState(null);
   const [prepData, setPrepData] = useState(null);
 
-  // Launchpad & persistent portfolio state
   const [builtProjects, setBuiltProjects] = useState([]);
   const [checkedChecklist, setCheckedChecklist] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [resumeData, setResumeData] = useState(null);
   const [interviewData, setInterviewData] = useState(null);
+
+  const [studySessions, setStudySessions] = useState([]);
+  const [weeklyStudyGoal, setWeeklyStudyGoal] = useState(null);
+  const [roadmapStartDate, setRoadmapStartDate] = useState(null);
+  const [consistencySyncStatus, setConsistencySyncStatus] = useState('idle');
+  const [consistencySyncError, setConsistencySyncError] = useState('');
 
   const [loading, setLoading] = useState({
     careers: false,
@@ -77,6 +89,9 @@ export default function App() {
         if (Array.isArray(parsed.opportunities)) setOpportunities(parsed.opportunities);
         if (parsed.resumeData) setResumeData(parsed.resumeData);
         if (parsed.interviewData) setInterviewData(parsed.interviewData);
+        if (Array.isArray(parsed.studySessions)) setStudySessions(parsed.studySessions);
+        if (parsed.weeklyStudyGoal !== undefined) setWeeklyStudyGoal(parsed.weeklyStudyGoal);
+        if (parsed.roadmapStartDate !== undefined) setRoadmapStartDate(parsed.roadmapStartDate);
       }
     } catch {
       // Ignore corrupt storage
@@ -85,6 +100,28 @@ export default function App() {
     }
   }, []);
 
+  const buildStatePayload = (overrideCode = syncCode) => ({
+    syncCode: overrideCode,
+    profile,
+    initialAssessment: initialAssessment || assessment,
+    assessment,
+    careersData,
+    selectedCareer,
+    skillGap,
+    roadmap,
+    completedWeeks,
+    projectsData,
+    prepData,
+    builtProjects,
+    checkedChecklist,
+    opportunities,
+    resumeData,
+    interviewData,
+    studySessions,
+    weeklyStudyGoal,
+    roadmapStartDate,
+  });
+
   useEffect(() => {
     if (!savedLoaded) return;
     if (!profile) {
@@ -92,25 +129,7 @@ export default function App() {
       return;
     }
 
-    const payload = {
-      syncCode,
-      profile,
-      initialAssessment: initialAssessment || assessment,
-      assessment,
-      careersData,
-      selectedCareer,
-      skillGap,
-      roadmap,
-      completedWeeks,
-      projectsData,
-      prepData,
-      builtProjects,
-      checkedChecklist,
-      opportunities,
-      resumeData,
-      interviewData,
-    };
-
+    const payload = buildStatePayload();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
 
     const timer = setTimeout(async () => {
@@ -122,6 +141,8 @@ export default function App() {
           body: JSON.stringify({
             sessionCode: syncCode || undefined,
             studentName: profile.name,
+            weeklyStudyGoal,
+            roadmapStartDate,
             data: payload,
           }),
         });
@@ -158,7 +179,194 @@ export default function App() {
     opportunities,
     resumeData,
     interviewData,
+    studySessions,
+    weeklyStudyGoal,
+    roadmapStartDate,
   ]);
+
+  async function ensureParentSessionCode() {
+    if (syncCode) return syncCode;
+    const payload = buildStatePayload('');
+    const res = await fetch('/api/session/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        studentName: profile?.name || 'Student',
+        weeklyStudyGoal,
+        roadmapStartDate,
+        data: payload,
+      }),
+    });
+    const result = await res.json();
+    if (!res.ok || !result.sessionCode) {
+      throw new Error(result.error || 'Could not initialize cloud session.');
+    }
+    setSyncCode(result.sessionCode);
+    return result.sessionCode;
+  }
+
+  async function syncPendingStudySessions(targetCode, sessionsList) {
+    const pending = sessionsList.filter((s) => s.pendingSync);
+    if (pending.length === 0) return;
+
+    setConsistencySyncStatus('saving');
+    setConsistencySyncError('');
+    try {
+      for (const s of pending) {
+        const res = await fetch('/api/consistency/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...s, sessionCode: targetCode }),
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.error || 'Failed to sync offline study session.');
+        }
+      }
+      const listRes = await fetch(`/api/consistency/${encodeURIComponent(targetCode)}`);
+      if (listRes.ok) {
+        const fresh = await listRes.json();
+        setStudySessions(fresh.studySessions || []);
+        if (fresh.weeklyStudyGoal !== null && fresh.weeklyStudyGoal !== undefined) {
+          setWeeklyStudyGoal(fresh.weeklyStudyGoal);
+        }
+        if (fresh.roadmapStartDate !== undefined) {
+          setRoadmapStartDate(fresh.roadmapStartDate);
+        }
+      }
+      setConsistencySyncStatus('saved');
+    } catch (err) {
+      setConsistencySyncStatus('error');
+      setConsistencySyncError(err.message);
+    }
+  }
+
+  useEffect(() => {
+    if (!savedLoaded || !syncCode) return;
+    const hasPending = studySessions.some((s) => s.pendingSync);
+    if (hasPending) {
+      syncPendingStudySessions(syncCode, studySessions);
+    }
+  }, [savedLoaded, syncCode]);
+
+  const handleSaveStudySession = async (sessionInput, isEdit) => {
+    const id = sessionInput.id || createSessionId();
+    const optimisticRecord = {
+      id,
+      sessionCode: syncCode || 'LOCAL',
+      studyDate: sessionInput.studyDate,
+      topic: sessionInput.topic,
+      durationMinutes: sessionInput.durationMinutes,
+      notes: sessionInput.notes || '',
+      linkedWeek: sessionInput.linkedWeek ?? null,
+      pendingSync: true,
+    };
+
+    setStudySessions((prev) => {
+      const exists = prev.some((item) => item.id === id);
+      const next = exists
+        ? prev.map((item) => (item.id === id ? optimisticRecord : item))
+        : [optimisticRecord, ...prev];
+      return next.sort((a, b) => b.studyDate.localeCompare(a.studyDate));
+    });
+
+    setConsistencySyncStatus('saving');
+    setConsistencySyncError('');
+
+    try {
+      const activeCode = await ensureParentSessionCode();
+      const url = isEdit
+        ? `/api/consistency/session/${encodeURIComponent(id)}`
+        : '/api/consistency/session';
+      const method = isEdit ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...sessionInput,
+          id,
+          sessionCode: activeCode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Cloud save failed.');
+
+      setStudySessions((prev) =>
+        prev
+          .map((item) => (item.id === id ? { ...data.session, pendingSync: false } : item))
+          .sort((a, b) => b.studyDate.localeCompare(a.studyDate))
+      );
+      setConsistencySyncStatus('saved');
+      return { ok: true };
+    } catch (err) {
+      setConsistencySyncStatus('error');
+      setConsistencySyncError(
+        `Saved in browser backup, but cloud sync failed: ${err.message}`
+      );
+      return { ok: true };
+    }
+  };
+
+  const handleDeleteStudySession = async (id) => {
+    const previous = studySessions;
+    setStudySessions((prev) => prev.filter((s) => s.id !== id));
+    setConsistencySyncStatus('saving');
+    setConsistencySyncError('');
+
+    if (!syncCode) {
+      setConsistencySyncStatus('idle');
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/consistency/session/${encodeURIComponent(id)}?sessionCode=${encodeURIComponent(syncCode)}`,
+        { method: 'DELETE' }
+      );
+      if (res.status === 404) {
+        setConsistencySyncStatus('saved');
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not delete from cloud.');
+      }
+      setConsistencySyncStatus('saved');
+    } catch (err) {
+      setStudySessions(previous);
+      setConsistencySyncStatus('error');
+      setConsistencySyncError(`Delete failed: ${err.message}`);
+    }
+  };
+
+  const handleUpdateGoalAndStartDate = async (newGoal, newStartDate) => {
+    setWeeklyStudyGoal(newGoal);
+    setRoadmapStartDate(newStartDate);
+    setConsistencySyncStatus('saving');
+    setConsistencySyncError('');
+
+    try {
+      const activeCode = await ensureParentSessionCode();
+      const res = await fetch('/api/consistency/goal', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionCode: activeCode,
+          weeklyStudyGoal: newGoal,
+          roadmapStartDate: newStartDate,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update weekly goal.');
+      setConsistencySyncStatus('saved');
+      return { ok: true };
+    } catch (err) {
+      setConsistencySyncStatus('error');
+      setConsistencySyncError(`Goal saved locally, cloud sync error: ${err.message}`);
+      return { ok: true };
+    }
+  };
 
   const unlockedTabs = [
     ...(careersData ? ['careers'] : []),
@@ -293,6 +501,17 @@ export default function App() {
       setResumeData(d.resumeData || null);
       setInterviewData(d.interviewData || null);
 
+      const restoredSessions = Array.isArray(result.studySessions)
+        ? result.studySessions
+        : Array.isArray(d.studySessions)
+          ? d.studySessions
+          : [];
+      setStudySessions(restoredSessions);
+      setWeeklyStudyGoal(result.weeklyStudyGoal ?? d.weeklyStudyGoal ?? null);
+      setRoadmapStartDate(result.roadmapStartDate ?? d.roadmapStartDate ?? null);
+      setConsistencySyncStatus('saved');
+      setConsistencySyncError('');
+
       if (d.roadmap) setView('dashboard');
       else if (d.skillGap) setView('skill-gap');
       else if (d.careersData) setView('careers');
@@ -412,6 +631,11 @@ export default function App() {
     setOpportunities([]);
     setResumeData(null);
     setInterviewData(null);
+    setStudySessions([]);
+    setWeeklyStudyGoal(null);
+    setRoadmapStartDate(null);
+    setConsistencySyncStatus('idle');
+    setConsistencySyncError('');
     setOnboardingStartStep(1);
     setView('landing');
   };
@@ -504,6 +728,17 @@ export default function App() {
           skillGap={skillGap}
           roadmap={roadmap}
           completedWeeks={completedWeeks}
+          studySessions={studySessions}
+          weeklyStudyGoal={weeklyStudyGoal}
+          roadmapStartDate={roadmapStartDate}
+          consistencySyncStatus={consistencySyncStatus}
+          consistencySyncError={consistencySyncError}
+          onSaveStudySession={handleSaveStudySession}
+          onDeleteStudySession={handleDeleteStudySession}
+          onUpdateGoalAndStartDate={handleUpdateGoalAndStartDate}
+          onRetryConsistencySync={() =>
+            syncCode ? syncPendingStudySessions(syncCode, studySessions) : null
+          }
           onToggleWeek={handleToggleWeek}
           onGoToRoadmap={() => handleNavigate('roadmap')}
           onGoToPrep={() => handleNavigate('prep')}

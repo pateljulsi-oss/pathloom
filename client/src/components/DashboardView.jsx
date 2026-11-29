@@ -8,6 +8,7 @@ import {
   Calendar,
   BookOpen,
 } from 'lucide-react';
+import LearningConsistencyTracker from './LearningConsistencyTracker';
 
 export default function DashboardView({
   profile,
@@ -16,6 +17,15 @@ export default function DashboardView({
   skillGap,
   roadmap,
   completedWeeks,
+  studySessions = [],
+  weeklyStudyGoal,
+  roadmapStartDate,
+  consistencySyncStatus,
+  consistencySyncError,
+  onSaveStudySession,
+  onDeleteStudySession,
+  onUpdateGoalAndStartDate,
+  onRetryConsistencySync,
   onToggleWeek,
   onGoToRoadmap,
   onGoToPrep,
@@ -27,7 +37,7 @@ export default function DashboardView({
 
   const roadmapPercent = totalWeeks > 0 ? Math.round((doneWeeks.length / totalWeeks) * 100) : 0;
   const totalPlannedHours = weeks.reduce((sum, w) => sum + (Number(w.totalHours) || 0), 0);
-  const completedHours = doneWeeks.reduce((sum, w) => sum + (Number(w.totalHours) || 0), 0);
+  const completedPlannedHours = doneWeeks.reduce((sum, w) => sum + (Number(w.totalHours) || 0), 0);
 
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
@@ -50,7 +60,7 @@ export default function DashboardView({
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-600">
             Active Goal: <span className="font-bold text-brand-dark">{selectedCareer}</span> ·{' '}
-            {profile.availableHoursPerWeek} hrs/week pace
+            {profile.availableHoursPerWeek} hrs/week roadmap pace
           </p>
         </div>
 
@@ -99,16 +109,16 @@ export default function DashboardView({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Study Hours Logged</span>
+            <span className="text-xs font-semibold text-slate-500">Planned Roadmap Hours</span>
             <Clock className="h-4 w-4 text-brand-accent" />
           </div>
           <p className="mt-2 text-2xl font-extrabold text-brand-dark">
-            {Math.round(completedHours)}{' '}
+            {Math.round(completedPlannedHours)}{' '}
             <span className="text-sm font-medium text-slate-400">
               / {Math.round(totalPlannedHours)}h
             </span>
           </p>
-          <p className="mt-1 text-xs text-slate-500">Based on completed weeks</p>
+          <p className="mt-1 text-xs text-slate-500">From completed roadmap weeks</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -312,6 +322,21 @@ export default function DashboardView({
           )}
         </div>
       </div>
+
+      <LearningConsistencyTracker
+        profile={profile}
+        roadmap={roadmap}
+        completedWeeks={completedWeeks}
+        studySessions={studySessions}
+        weeklyStudyGoal={weeklyStudyGoal}
+        roadmapStartDate={roadmapStartDate}
+        syncStatus={consistencySyncStatus}
+        syncError={consistencySyncError}
+        onSaveSession={onSaveStudySession}
+        onDeleteSession={onDeleteStudySession}
+        onUpdateGoalAndStartDate={onUpdateGoalAndStartDate}
+        onRetrySync={onRetryConsistencySync}
+      />
     </div>
   );
 }
