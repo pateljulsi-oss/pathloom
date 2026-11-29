@@ -8,12 +8,15 @@
   --color-brand-amber: #F59E0B;
   --color-brand-bg: #F8FAFC;
   --color-brand-ink: #1E293B;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Sora', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 body {
   background-color: #F8FAFC;
   color: #1E293B;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 html {
@@ -42,5 +45,43 @@ html {
   }
   .animate-fade-up {
     animation: none;
+  }
+}
+
+@layer base {
+  h1, h2, h3, h4,
+  nav button, nav a,
+  header button, header a,
+  button, [type="submit"] {
+    font-family: var(--font-display);
+  }
+
+  h1 {
+    letter-spacing: -0.028em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  h2 {
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  h3, h4 {
+    letter-spacing: -0.012em;
+    line-height: 1.3;
+  }
+
+  p, li, input, textarea, select, label {
+    font-family: var(--font-sans);
+  }
+
+  p {
+    line-height: 1.65;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }

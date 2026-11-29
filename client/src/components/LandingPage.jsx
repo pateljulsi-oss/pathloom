@@ -198,7 +198,7 @@ export default function LandingPage({
               Personalised Student Career &amp; Learning Platform
             </div>
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-brand-dark sm:text-5xl leading-[1.12]">
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.25rem] font-bold tracking-[-0.03em] text-brand-dark leading-[1.1]">
               Turn career confusion into a{' '}
               <span className="text-brand-accent">clear, woven pathway</span>.
             </h1>

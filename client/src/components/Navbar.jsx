@@ -44,7 +44,7 @@ export function PathloomLogo() {
         <circle cx="27" cy="12" r="2.5" fill="#FFFFFF" />
       </svg>
       <div>
-        <span className="text-lg font-extrabold tracking-tight text-brand-dark">Pathloom</span>
+        <span className="font-display text-lg font-bold tracking-tight text-brand-dark">Pathloom</span>
         <span className="hidden sm:block text-[11px] font-medium text-slate-500 -mt-1">
           Your future, woven around you.
         </span>
