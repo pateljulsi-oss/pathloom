@@ -12,25 +12,45 @@ import OpportunityLaunchpad from './components/OpportunityLaunchpad';
 
 const STORAGE_KEY = 'pathloom_student_state_v1';
 
-const VIEW_TO_PATH = {
-  landing: '/',
-  onboarding: '/onboarding',
-  careers: '/careers',
-  'skill-gap': '/skill-gap',
-  roadmap: '/roadmap',
-  dashboard: '/dashboard',
-  consistency: '/consistency',
-  prep: '/prep',
-  launchpad: '/launchpad',
+const ROUTE_MAP = {
+  '/': { view: 'landing', subTab: 'resume' },
+  '/onboarding': { view: 'onboarding', subTab: 'resume' },
+  '/careers': { view: 'careers', subTab: 'resume' },
+  '/skill-gap': { view: 'skill-gap', subTab: 'resume' },
+  '/roadmap': { view: 'roadmap', subTab: 'resume' },
+  '/dashboard': { view: 'dashboard', subTab: 'resume' },
+  '/consistency': { view: 'consistency', subTab: 'resume' },
+  '/prep': { view: 'prep', subTab: 'resume' },
+  '/launchpad': { view: 'launchpad', subTab: 'resume' },
+  '/launchpad/resume': { view: 'launchpad', subTab: 'resume' },
+  '/launchpad/interview': { view: 'launchpad', subTab: 'interview' },
+  '/launchpad/tracker': { view: 'launchpad', subTab: 'tracker' },
+  '/launchpad/insights': { view: 'launchpad', subTab: 'insights' },
 };
 
-const PATH_TO_VIEW = Object.fromEntries(
-  Object.entries(VIEW_TO_PATH).map(([v, p]) => [p, v])
-);
+const LAUNCHPAD_SUBTAB_LABELS = {
+  resume: 'Resume Studio',
+  interview: 'Interview Arena',
+  tracker: 'Opportunity Tracker',
+  insights: 'Readiness Insights',
+};
 
-function getViewFromPathname(pathname) {
+function getRouteStateFromPath(pathname) {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
-  return PATH_TO_VIEW[clean] || 'not-found';
+  return ROUTE_MAP[clean] || { view: 'not-found', subTab: 'resume' };
+}
+
+function getPathFromRouteState(view, subTab = 'resume') {
+  if (view === 'launchpad') {
+    if (subTab === 'interview') return '/launchpad/interview';
+    if (subTab === 'tracker') return '/launchpad/tracker';
+    if (subTab === 'insights') return '/launchpad/insights';
+    return '/launchpad';
+  }
+  const match = Object.entries(ROUTE_MAP).find(
+    ([, val]) => val.view === view && val.subTab === 'resume'
+  );
+  return match ? match[0] : '/';
 }
 
 function readSavedState() {
@@ -51,10 +71,12 @@ function createSessionId() {
 
 export default function App() {
   const [initialCache] = useState(() => readSavedState());
+  const initialRoute = getRouteStateFromPath(window.location.pathname);
 
-  const [view, setView] = useState(() => getViewFromPathname(window.location.pathname));
+  const [view, setView] = useState(initialRoute.view);
+  const [launchpadSubTab, setLaunchpadSubTab] = useState(initialRoute.subTab);
   const [inAppHistory, setInAppHistory] = useState(() => [
-    getViewFromPathname(window.location.pathname),
+    getPathFromRouteState(initialRoute.view, initialRoute.subTab),
   ]);
   const [onboardingStartStep, setOnboardingStartStep] = useState(1);
 
@@ -117,18 +139,19 @@ export default function App() {
     prep: '',
   });
 
-  // Keep browser Back/Forward buttons working inside PATHLOOM
   useEffect(() => {
     const handlePopState = () => {
-      const nextView = getViewFromPathname(window.location.pathname);
-      setView(nextView);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const next = getRouteStateFromPath(window.location.pathname);
+      setView(next.view);
+      setLaunchpadSubTab(next.subTab);
+      if (next.view !== 'consistency') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Scroll smoothly to Consistency Tracker when /consistency route is active
   useEffect(() => {
     if (view === 'consistency') {
       const timer = setTimeout(() => {
@@ -138,7 +161,6 @@ export default function App() {
     }
   }, [view]);
 
-  // Auto-load Projects & Prep if user refreshes directly on /prep
   useEffect(() => {
     if (view === 'prep' && profile && selectedCareer) {
       if (!projectsData && !loading.projects) fetchProjects(profile, selectedCareer, skillGap);
@@ -146,19 +168,25 @@ export default function App() {
     }
   }, [view]);
 
-  const navigateTo = (targetView, options = {}) => {
-    const targetPath = VIEW_TO_PATH[targetView] || '/';
+  const navigateTo = (target, options = {}) => {
+    // target can be a view string (e.g., 'dashboard') or { view, subTab }
+    const targetView = typeof target === 'string' ? target : target.view;
+    const targetSubTab =
+      typeof target === 'string' ? (targetView === 'launchpad' ? 'resume' : 'resume') : target.subTab || 'resume';
+
+    const targetPath = getPathFromRouteState(targetView, targetSubTab);
     setView(targetView);
+    setLaunchpadSubTab(targetSubTab);
 
     if (targetView !== 'consistency') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     if (options.replace) {
-      window.history.replaceState({ view: targetView, inApp: true }, '', targetPath);
+      window.history.replaceState({ view: targetView, subTab: targetSubTab }, '', targetPath);
     } else if (window.location.pathname !== targetPath) {
-      window.history.pushState({ view: targetView, inApp: true }, '', targetPath);
-      setInAppHistory((prev) => [...prev, targetView]);
+      window.history.pushState({ view: targetView, subTab: targetSubTab }, '', targetPath);
+      setInAppHistory((prev) => [...prev, targetPath]);
     }
 
     if (targetView === 'prep' && profile && selectedCareer) {
@@ -167,7 +195,7 @@ export default function App() {
     }
   };
 
-  const getFallbackParentView = (currentView) => {
+  const getFallbackParent = (currentView) => {
     switch (currentView) {
       case 'onboarding':
         return careersData ? 'careers' : 'landing';
@@ -192,54 +220,56 @@ export default function App() {
 
   const handleBackNavigation = () => {
     if (inAppHistory.length > 1) {
-      const nextHistory = inAppHistory.slice(0, -1);
-      setInAppHistory(nextHistory);
+      setInAppHistory((prev) => prev.slice(0, -1));
       window.history.back();
     } else {
-      navigateTo(getFallbackParentView(view));
+      navigateTo(getFallbackParent(view));
     }
   };
 
-  const getBreadcrumbs = (currentView) => {
-    switch (currentView) {
+  const getBreadcrumbs = () => {
+    switch (view) {
       case 'onboarding':
-        return [{ label: 'Home', view: 'landing' }, { label: 'Onboarding & Skill Assessment' }];
+        return [{ label: 'Home', target: 'landing' }, { label: 'Onboarding & Skill Assessment' }];
       case 'careers':
-        return [{ label: 'Home', view: 'landing' }, { label: 'Career Discovery' }];
+        return [{ label: 'Home', target: 'landing' }, { label: 'Career Discovery' }];
       case 'skill-gap':
         return [
-          { label: 'Home', view: 'landing' },
-          { label: 'Career Discovery', view: 'careers' },
+          { label: 'Home', target: 'landing' },
+          { label: 'Career Discovery', target: 'careers' },
           { label: 'Skill-Gap Analysis' },
         ];
       case 'roadmap':
         return [
-          { label: 'Home', view: 'landing' },
-          { label: 'Career Discovery', view: 'careers' },
+          { label: 'Home', target: 'landing' },
+          { label: 'Career Discovery', target: 'careers' },
           { label: 'Learning Roadmap' },
         ];
       case 'dashboard':
-        return [{ label: 'Home', view: 'landing' }, { label: 'Progress Dashboard' }];
+        return [{ label: 'Home', target: 'landing' }, { label: 'Progress Dashboard' }];
       case 'consistency':
         return [
-          { label: 'Home', view: 'landing' },
-          { label: 'Progress Dashboard', view: 'dashboard' },
+          { label: 'Home', target: 'landing' },
+          { label: 'Progress Dashboard', target: 'dashboard' },
           { label: 'Learning Consistency Tracker' },
         ];
       case 'prep':
         return [
-          { label: 'Home', view: 'landing' },
-          ...(roadmap ? [{ label: 'Progress Dashboard', view: 'dashboard' }] : []),
+          { label: 'Home', target: 'landing' },
+          ...(roadmap ? [{ label: 'Progress Dashboard', target: 'dashboard' }] : []),
           { label: 'Projects & Career Prep' },
         ];
       case 'launchpad':
         return [
-          { label: 'Home', view: 'landing' },
-          ...(roadmap ? [{ label: 'Progress Dashboard', view: 'dashboard' }] : []),
-          { label: 'Opportunity Launchpad' },
+          { label: 'Home', target: 'landing' },
+          {
+            label: 'Opportunity Launchpad',
+            target: { view: 'launchpad', subTab: 'resume' },
+          },
+          { label: LAUNCHPAD_SUBTAB_LABELS[launchpadSubTab] || 'Resume Studio' },
         ];
       case 'not-found':
-        return [{ label: 'Home', view: 'landing' }, { label: 'Page Not Found' }];
+        return [{ label: 'Home', target: 'landing' }, { label: 'Page Not Found' }];
       default:
         return [{ label: 'Home' }];
     }
@@ -772,7 +802,7 @@ export default function App() {
     setConsistencySyncStatus('idle');
     setConsistencySyncError('');
     setOnboardingStartStep(1);
-    setInAppHistory(['landing']);
+    setInAppHistory(['/']);
     navigateTo('landing', { replace: true });
   };
 
@@ -795,7 +825,7 @@ export default function App() {
 
       {view !== 'landing' && (
         <PageNavigationStrip
-          breadcrumbs={getBreadcrumbs(view)}
+          breadcrumbs={getBreadcrumbs()}
           onBack={handleBackNavigation}
           onNavigate={navigateTo}
         />
@@ -859,7 +889,9 @@ export default function App() {
       {view === 'not-found' && (
         <div className="mx-auto max-w-xl px-4 py-14 text-center">
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">404 · Route Not Found</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">
+              404 · Route Not Found
+            </p>
             <h2 className="text-2xl font-extrabold text-brand-dark">
               This pathway doesn&rsquo;t exist
             </h2>
@@ -973,7 +1005,7 @@ export default function App() {
           errorPrep={errors.prep}
           onRetryProjects={() => fetchProjects(profile, selectedCareer, skillGap)}
           onRetryPrep={() => fetchPrep(profile, selectedCareer, skillGap)}
-          onOpenLaunchpad={() => navigateTo('launchpad')}
+          onOpenLaunchpad={() => navigateTo({ view: 'launchpad', subTab: 'resume' })}
         />
       )}
 
@@ -995,6 +1027,8 @@ export default function App() {
           opportunities={opportunities}
           onSaveOpportunities={setOpportunities}
           onRetakeQuiz={handleRetakeQuizOnly}
+          activeSubTab={launchpadSubTab}
+          onChangeSubTab={(tab) => navigateTo({ view: 'launchpad', subTab: tab })}
         />
       )}
     </div>

@@ -52,8 +52,15 @@ export default function OpportunityLaunchpad({
   opportunities,
   onSaveOpportunities,
   onRetakeQuiz,
+  activeSubTab = 'resume',
+  onChangeSubTab,
 }) {
-  const [subTab, setSubTab] = useState('resume');
+  const [localSubTab, setLocalSubTab] = useState(activeSubTab);
+  const subTab = onChangeSubTab ? activeSubTab : localSubTab;
+  const setSubTab = (tabId) => {
+    if (onChangeSubTab) onChangeSubTab(tabId);
+    else setLocalSubTab(tabId);
+  };
 
   // Resume Studio state
   const [loadingResume, setLoadingResume] = useState(false);
