@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
+import PageNavigationStrip from './components/PageNavigationStrip';
 import LandingPage from './components/LandingPage';
 import OnboardingFlow from './components/OnboardingFlow';
 import CareerExplorer from './components/CareerExplorer';
@@ -11,6 +12,36 @@ import OpportunityLaunchpad from './components/OpportunityLaunchpad';
 
 const STORAGE_KEY = 'pathloom_student_state_v1';
 
+const VIEW_TO_PATH = {
+  landing: '/',
+  onboarding: '/onboarding',
+  careers: '/careers',
+  'skill-gap': '/skill-gap',
+  roadmap: '/roadmap',
+  dashboard: '/dashboard',
+  consistency: '/consistency',
+  prep: '/prep',
+  launchpad: '/launchpad',
+};
+
+const PATH_TO_VIEW = Object.fromEntries(
+  Object.entries(VIEW_TO_PATH).map(([v, p]) => [p, v])
+);
+
+function getViewFromPathname(pathname) {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  return PATH_TO_VIEW[clean] || 'not-found';
+}
+
+function readSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
 function createSessionId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
@@ -19,35 +50,55 @@ function createSessionId() {
 }
 
 export default function App() {
-  const [savedLoaded, setSavedLoaded] = useState(false);
-  const [view, setView] = useState('landing');
+  const [initialCache] = useState(() => readSavedState());
+
+  const [view, setView] = useState(() => getViewFromPathname(window.location.pathname));
+  const [inAppHistory, setInAppHistory] = useState(() => [
+    getViewFromPathname(window.location.pathname),
+  ]);
   const [onboardingStartStep, setOnboardingStartStep] = useState(1);
 
-  const [syncCode, setSyncCode] = useState('');
+  const [syncCode, setSyncCode] = useState(initialCache.syncCode || '');
   const [syncStatus, setSyncStatus] = useState('idle');
   const [restoreError, setRestoreError] = useState('');
   const [restoring, setRestoring] = useState(false);
 
-  const [profile, setProfile] = useState(null);
-  const [initialAssessment, setInitialAssessment] = useState(null);
-  const [assessment, setAssessment] = useState(null);
-  const [careersData, setCareersData] = useState(null);
-  const [selectedCareer, setSelectedCareer] = useState('');
-  const [skillGap, setSkillGap] = useState(null);
-  const [roadmap, setRoadmap] = useState(null);
-  const [completedWeeks, setCompletedWeeks] = useState([]);
-  const [projectsData, setProjectsData] = useState(null);
-  const [prepData, setPrepData] = useState(null);
+  const [profile, setProfile] = useState(initialCache.profile || null);
+  const [initialAssessment, setInitialAssessment] = useState(
+    initialCache.initialAssessment || initialCache.assessment || null
+  );
+  const [assessment, setAssessment] = useState(initialCache.assessment || null);
+  const [careersData, setCareersData] = useState(initialCache.careersData || null);
+  const [selectedCareer, setSelectedCareer] = useState(initialCache.selectedCareer || '');
+  const [skillGap, setSkillGap] = useState(initialCache.skillGap || null);
+  const [roadmap, setRoadmap] = useState(initialCache.roadmap || null);
+  const [completedWeeks, setCompletedWeeks] = useState(
+    Array.isArray(initialCache.completedWeeks) ? initialCache.completedWeeks : []
+  );
+  const [projectsData, setProjectsData] = useState(initialCache.projectsData || null);
+  const [prepData, setPrepData] = useState(initialCache.prepData || null);
 
-  const [builtProjects, setBuiltProjects] = useState([]);
-  const [checkedChecklist, setCheckedChecklist] = useState([]);
-  const [opportunities, setOpportunities] = useState([]);
-  const [resumeData, setResumeData] = useState(null);
-  const [interviewData, setInterviewData] = useState(null);
+  const [builtProjects, setBuiltProjects] = useState(
+    Array.isArray(initialCache.builtProjects) ? initialCache.builtProjects : []
+  );
+  const [checkedChecklist, setCheckedChecklist] = useState(
+    Array.isArray(initialCache.checkedChecklist) ? initialCache.checkedChecklist : []
+  );
+  const [opportunities, setOpportunities] = useState(
+    Array.isArray(initialCache.opportunities) ? initialCache.opportunities : []
+  );
+  const [resumeData, setResumeData] = useState(initialCache.resumeData || null);
+  const [interviewData, setInterviewData] = useState(initialCache.interviewData || null);
 
-  const [studySessions, setStudySessions] = useState([]);
-  const [weeklyStudyGoal, setWeeklyStudyGoal] = useState(null);
-  const [roadmapStartDate, setRoadmapStartDate] = useState(null);
+  const [studySessions, setStudySessions] = useState(
+    Array.isArray(initialCache.studySessions) ? initialCache.studySessions : []
+  );
+  const [weeklyStudyGoal, setWeeklyStudyGoal] = useState(
+    initialCache.weeklyStudyGoal !== undefined ? initialCache.weeklyStudyGoal : null
+  );
+  const [roadmapStartDate, setRoadmapStartDate] = useState(
+    initialCache.roadmapStartDate !== undefined ? initialCache.roadmapStartDate : null
+  );
   const [consistencySyncStatus, setConsistencySyncStatus] = useState('idle');
   const [consistencySyncError, setConsistencySyncError] = useState('');
 
@@ -66,39 +117,133 @@ export default function App() {
     prep: '',
   });
 
+  // Keep browser Back/Forward buttons working inside PATHLOOM
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.syncCode) setSyncCode(parsed.syncCode);
-        if (parsed.profile) setProfile(parsed.profile);
-        if (parsed.assessment) {
-          setAssessment(parsed.assessment);
-          setInitialAssessment(parsed.initialAssessment || parsed.assessment);
-        }
-        if (parsed.careersData) setCareersData(parsed.careersData);
-        if (parsed.selectedCareer) setSelectedCareer(parsed.selectedCareer);
-        if (parsed.skillGap) setSkillGap(parsed.skillGap);
-        if (parsed.roadmap) setRoadmap(parsed.roadmap);
-        if (Array.isArray(parsed.completedWeeks)) setCompletedWeeks(parsed.completedWeeks);
-        if (parsed.projectsData) setProjectsData(parsed.projectsData);
-        if (parsed.prepData) setPrepData(parsed.prepData);
-        if (Array.isArray(parsed.builtProjects)) setBuiltProjects(parsed.builtProjects);
-        if (Array.isArray(parsed.checkedChecklist)) setCheckedChecklist(parsed.checkedChecklist);
-        if (Array.isArray(parsed.opportunities)) setOpportunities(parsed.opportunities);
-        if (parsed.resumeData) setResumeData(parsed.resumeData);
-        if (parsed.interviewData) setInterviewData(parsed.interviewData);
-        if (Array.isArray(parsed.studySessions)) setStudySessions(parsed.studySessions);
-        if (parsed.weeklyStudyGoal !== undefined) setWeeklyStudyGoal(parsed.weeklyStudyGoal);
-        if (parsed.roadmapStartDate !== undefined) setRoadmapStartDate(parsed.roadmapStartDate);
-      }
-    } catch {
-      // Ignore corrupt storage
-    } finally {
-      setSavedLoaded(true);
-    }
+    const handlePopState = () => {
+      const nextView = getViewFromPathname(window.location.pathname);
+      setView(nextView);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // Scroll smoothly to Consistency Tracker when /consistency route is active
+  useEffect(() => {
+    if (view === 'consistency') {
+      const timer = setTimeout(() => {
+        document.getElementById('consistency-tracker')?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [view]);
+
+  // Auto-load Projects & Prep if user refreshes directly on /prep
+  useEffect(() => {
+    if (view === 'prep' && profile && selectedCareer) {
+      if (!projectsData && !loading.projects) fetchProjects(profile, selectedCareer, skillGap);
+      if (!prepData && !loading.prep) fetchPrep(profile, selectedCareer, skillGap);
+    }
+  }, [view]);
+
+  const navigateTo = (targetView, options = {}) => {
+    const targetPath = VIEW_TO_PATH[targetView] || '/';
+    setView(targetView);
+
+    if (targetView !== 'consistency') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (options.replace) {
+      window.history.replaceState({ view: targetView, inApp: true }, '', targetPath);
+    } else if (window.location.pathname !== targetPath) {
+      window.history.pushState({ view: targetView, inApp: true }, '', targetPath);
+      setInAppHistory((prev) => [...prev, targetView]);
+    }
+
+    if (targetView === 'prep' && profile && selectedCareer) {
+      if (!projectsData && !loading.projects) fetchProjects(profile, selectedCareer, skillGap);
+      if (!prepData && !loading.prep) fetchPrep(profile, selectedCareer, skillGap);
+    }
+  };
+
+  const getFallbackParentView = (currentView) => {
+    switch (currentView) {
+      case 'onboarding':
+        return careersData ? 'careers' : 'landing';
+      case 'careers':
+        return 'landing';
+      case 'skill-gap':
+        return careersData ? 'careers' : 'landing';
+      case 'roadmap':
+        return skillGap ? 'skill-gap' : 'landing';
+      case 'dashboard':
+        return roadmap ? 'roadmap' : 'landing';
+      case 'consistency':
+        return 'dashboard';
+      case 'prep':
+        return roadmap ? 'dashboard' : skillGap ? 'skill-gap' : 'landing';
+      case 'launchpad':
+        return roadmap ? 'dashboard' : skillGap ? 'prep' : 'landing';
+      default:
+        return profile && roadmap ? 'dashboard' : 'landing';
+    }
+  };
+
+  const handleBackNavigation = () => {
+    if (inAppHistory.length > 1) {
+      const nextHistory = inAppHistory.slice(0, -1);
+      setInAppHistory(nextHistory);
+      window.history.back();
+    } else {
+      navigateTo(getFallbackParentView(view));
+    }
+  };
+
+  const getBreadcrumbs = (currentView) => {
+    switch (currentView) {
+      case 'onboarding':
+        return [{ label: 'Home', view: 'landing' }, { label: 'Onboarding & Skill Assessment' }];
+      case 'careers':
+        return [{ label: 'Home', view: 'landing' }, { label: 'Career Discovery' }];
+      case 'skill-gap':
+        return [
+          { label: 'Home', view: 'landing' },
+          { label: 'Career Discovery', view: 'careers' },
+          { label: 'Skill-Gap Analysis' },
+        ];
+      case 'roadmap':
+        return [
+          { label: 'Home', view: 'landing' },
+          { label: 'Career Discovery', view: 'careers' },
+          { label: 'Learning Roadmap' },
+        ];
+      case 'dashboard':
+        return [{ label: 'Home', view: 'landing' }, { label: 'Progress Dashboard' }];
+      case 'consistency':
+        return [
+          { label: 'Home', view: 'landing' },
+          { label: 'Progress Dashboard', view: 'dashboard' },
+          { label: 'Learning Consistency Tracker' },
+        ];
+      case 'prep':
+        return [
+          { label: 'Home', view: 'landing' },
+          ...(roadmap ? [{ label: 'Progress Dashboard', view: 'dashboard' }] : []),
+          { label: 'Projects & Career Prep' },
+        ];
+      case 'launchpad':
+        return [
+          { label: 'Home', view: 'landing' },
+          ...(roadmap ? [{ label: 'Progress Dashboard', view: 'dashboard' }] : []),
+          { label: 'Opportunity Launchpad' },
+        ];
+      case 'not-found':
+        return [{ label: 'Home', view: 'landing' }, { label: 'Page Not Found' }];
+      default:
+        return [{ label: 'Home' }];
+    }
+  };
 
   const buildStatePayload = (overrideCode = syncCode) => ({
     syncCode: overrideCode,
@@ -123,7 +268,6 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (!savedLoaded) return;
     if (!profile) {
       localStorage.removeItem(STORAGE_KEY);
       return;
@@ -162,7 +306,6 @@ export default function App() {
 
     return () => clearTimeout(timer);
   }, [
-    savedLoaded,
     syncCode,
     profile,
     initialAssessment,
@@ -242,12 +385,12 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!savedLoaded || !syncCode) return;
+    if (!syncCode) return;
     const hasPending = studySessions.some((s) => s.pendingSync);
     if (hasPending) {
       syncPendingStudySessions(syncCode, studySessions);
     }
-  }, [savedLoaded, syncCode]);
+  }, [syncCode]);
 
   const handleSaveStudySession = async (sessionInput, isEdit) => {
     const id = sessionInput.id || createSessionId();
@@ -512,22 +655,14 @@ export default function App() {
       setConsistencySyncStatus('saved');
       setConsistencySyncError('');
 
-      if (d.roadmap) setView('dashboard');
-      else if (d.skillGap) setView('skill-gap');
-      else if (d.careersData) setView('careers');
-      else setView('onboarding');
+      if (d.roadmap) navigateTo('dashboard');
+      else if (d.skillGap) navigateTo('skill-gap');
+      else if (d.careersData) navigateTo('careers');
+      else navigateTo('onboarding');
     } catch (err) {
       setRestoreError(err.message);
     } finally {
       setRestoring(false);
-    }
-  };
-
-  const handleNavigate = (targetView) => {
-    setView(targetView);
-    if (targetView === 'prep') {
-      if (!projectsData && !loading.projects) fetchProjects(profile, selectedCareer, skillGap);
-      if (!prepData && !loading.prep) fetchPrep(profile, selectedCareer, skillGap);
     }
   };
 
@@ -544,14 +679,14 @@ export default function App() {
     setProjectsData(null);
     setPrepData(null);
     setResumeData(null);
-    setView('careers');
+    navigateTo('careers');
     fetchCareers(completedProfile, completedAssessment);
   };
 
   const handleSelectCareer = (careerTitle) => {
     const isSame = careerTitle === selectedCareer && skillGap;
     setSelectedCareer(careerTitle);
-    setView('skill-gap');
+    navigateTo('skill-gap');
     if (!isSame) {
       setRoadmap(null);
       setCompletedWeeks([]);
@@ -564,7 +699,7 @@ export default function App() {
   };
 
   const handleGenerateRoadmap = () => {
-    setView('roadmap');
+    navigateTo('roadmap');
     if (!roadmap) {
       fetchRoadmap(profile, assessment, selectedCareer, skillGap, completedWeeks);
     }
@@ -603,14 +738,14 @@ export default function App() {
 
   const handleRetakeQuizOnly = () => {
     setOnboardingStartStep(4);
-    setView('onboarding');
+    navigateTo('onboarding');
   };
 
   const handleResume = () => {
-    if (roadmap) setView('dashboard');
-    else if (skillGap) setView('skill-gap');
-    else if (careersData) setView('careers');
-    else setView('onboarding');
+    if (roadmap) navigateTo('dashboard');
+    else if (skillGap) navigateTo('skill-gap');
+    else if (careersData) navigateTo('careers');
+    else navigateTo('onboarding');
   };
 
   const handleReset = () => {
@@ -637,14 +772,20 @@ export default function App() {
     setConsistencySyncStatus('idle');
     setConsistencySyncError('');
     setOnboardingStartStep(1);
-    setView('landing');
+    setInAppHistory(['landing']);
+    navigateTo('landing', { replace: true });
   };
+
+  const needsProfileGuard =
+    ['careers', 'skill-gap', 'roadmap', 'dashboard', 'consistency', 'prep', 'launchpad'].includes(
+      view
+    ) && !profile;
 
   return (
     <div className="min-h-screen bg-brand-bg text-brand-ink">
       <Navbar
         activeView={view}
-        onNavigate={handleNavigate}
+        onNavigate={navigateTo}
         hasProfile={Boolean(profile)}
         unlockedTabs={unlockedTabs}
         syncCode={syncCode}
@@ -652,11 +793,19 @@ export default function App() {
         onReset={handleReset}
       />
 
+      {view !== 'landing' && (
+        <PageNavigationStrip
+          breadcrumbs={getBreadcrumbs(view)}
+          onBack={handleBackNavigation}
+          onNavigate={navigateTo}
+        />
+      )}
+
       {view === 'landing' && (
         <LandingPage
           onStart={() => {
             setOnboardingStartStep(1);
-            setView('onboarding');
+            navigateTo('onboarding');
           }}
           hasSavedSession={Boolean(profile && assessment)}
           onResume={handleResume}
@@ -676,6 +825,70 @@ export default function App() {
         />
       )}
 
+      {needsProfileGuard && (
+        <div className="mx-auto max-w-xl px-4 py-14 text-center">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
+            <h2 className="text-xl font-extrabold text-brand-dark">Start or Restore Your Journey</h2>
+            <p className="text-sm text-slate-600">
+              Complete the quick student onboarding &amp; skill assessment—or restore an existing
+              Sync Code from Home—to view this page.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => navigateTo('landing')}
+                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
+              >
+                Go Home
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnboardingStartStep(1);
+                  navigateTo('onboarding');
+                }}
+                className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
+              >
+                Start Assessment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {view === 'not-found' && (
+        <div className="mx-auto max-w-xl px-4 py-14 text-center">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">404 · Route Not Found</p>
+            <h2 className="text-2xl font-extrabold text-brand-dark">
+              This pathway doesn&rsquo;t exist
+            </h2>
+            <p className="text-sm text-slate-600">
+              Your saved session and progress are completely safe. Jump back Home or straight to
+              your Dashboard.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => navigateTo('landing')}
+                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
+              >
+                Go Home
+              </button>
+              {profile && roadmap && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('dashboard')}
+                  className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
+                >
+                  Open Dashboard
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {view === 'careers' && profile && assessment && (
         <CareerExplorer
           profile={profile}
@@ -687,7 +900,7 @@ export default function App() {
           onRetry={() => fetchCareers(profile, assessment)}
           onEditOnboarding={() => {
             setOnboardingStartStep(1);
-            setView('onboarding');
+            navigateTo('onboarding');
           }}
           onSelectCareer={handleSelectCareer}
         />
@@ -700,7 +913,7 @@ export default function App() {
           loading={loading.skillGap}
           error={errors.skillGap}
           onRetry={() => fetchSkillGap(profile, assessment, selectedCareer)}
-          onChangeCareer={() => setView('careers')}
+          onChangeCareer={() => navigateTo('careers')}
           onGenerateRoadmap={handleGenerateRoadmap}
         />
       )}
@@ -716,11 +929,11 @@ export default function App() {
           onToggleWeek={handleToggleWeek}
           onAdaptRoadmap={handleAdaptRoadmap}
           onRetakeQuiz={handleRetakeQuizOnly}
-          onGoToDashboard={() => handleNavigate('dashboard')}
+          onGoToDashboard={() => navigateTo('dashboard')}
         />
       )}
 
-      {view === 'dashboard' && profile && (
+      {(view === 'dashboard' || view === 'consistency') && profile && (
         <DashboardView
           profile={profile}
           assessment={assessment}
@@ -740,8 +953,8 @@ export default function App() {
             syncCode ? syncPendingStudySessions(syncCode, studySessions) : null
           }
           onToggleWeek={handleToggleWeek}
-          onGoToRoadmap={() => handleNavigate('roadmap')}
-          onGoToPrep={() => handleNavigate('prep')}
+          onGoToRoadmap={() => navigateTo('roadmap')}
+          onGoToPrep={() => navigateTo('prep')}
         />
       )}
 
@@ -760,7 +973,7 @@ export default function App() {
           errorPrep={errors.prep}
           onRetryProjects={() => fetchProjects(profile, selectedCareer, skillGap)}
           onRetryPrep={() => fetchPrep(profile, selectedCareer, skillGap)}
-          onOpenLaunchpad={() => handleNavigate('launchpad')}
+          onOpenLaunchpad={() => navigateTo('launchpad')}
         />
       )}
 

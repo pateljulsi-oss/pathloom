@@ -323,20 +323,22 @@ export default function DashboardView({
         </div>
       </div>
 
-      <LearningConsistencyTracker
-        profile={profile}
-        roadmap={roadmap}
-        completedWeeks={completedWeeks}
-        studySessions={studySessions}
-        weeklyStudyGoal={weeklyStudyGoal}
-        roadmapStartDate={roadmapStartDate}
-        syncStatus={consistencySyncStatus}
-        syncError={consistencySyncError}
-        onSaveSession={onSaveStudySession}
-        onDeleteSession={onDeleteStudySession}
-        onUpdateGoalAndStartDate={onUpdateGoalAndStartDate}
-        onRetrySync={onRetryConsistencySync}
-      />
+      <div id="consistency-tracker">
+        <LearningConsistencyTracker
+          profile={profile}
+          roadmap={roadmap}
+          completedWeeks={completedWeeks}
+          studySessions={studySessions}
+          weeklyStudyGoal={weeklyStudyGoal}
+          roadmapStartDate={roadmapStartDate}
+          consistencySyncStatus={consistencySyncStatus}
+          consistencySyncError={consistencySyncError}
+          onSaveSession={onSaveStudySession}
+          onDeleteSession={onDeleteStudySession}
+          onUpdateGoalAndStartDate={onUpdateGoalAndStartDate}
+          onRetrySync={onRetryConsistencySync}
+        />
+      </div>
     </div>
   );
 }
