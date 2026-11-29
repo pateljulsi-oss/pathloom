@@ -1,0 +1,10 @@
+{
+  "name": "pathloom",
+  "version": "1.0.0",
+  "description": "Pathloom — Your future, woven around you. Personalised student career discovery, skill-gap analysis, and adaptive learning roadmap platform.",
+  "scripts": {
+    "build": "npm install --prefix server && npm install --prefix client && npm run build --prefix client",
+    "start": "node server/index.js"
+  },
+  "license": "MIT"
+}
