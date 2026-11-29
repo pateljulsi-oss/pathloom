@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Navbar from './components/Navbar';
 import PageNavigationStrip from './components/PageNavigationStrip';
+import Footer from './components/Footer';
 import LandingPage from './components/LandingPage';
 import OnboardingFlow from './components/OnboardingFlow';
 import CareerExplorer from './components/CareerExplorer';
@@ -75,9 +76,6 @@ export default function App() {
 
   const [view, setView] = useState(initialRoute.view);
   const [launchpadSubTab, setLaunchpadSubTab] = useState(initialRoute.subTab);
-  const [inAppHistory, setInAppHistory] = useState(() => [
-    getPathFromRouteState(initialRoute.view, initialRoute.subTab),
-  ]);
   const [onboardingStartStep, setOnboardingStartStep] = useState(1);
 
   const [syncCode, setSyncCode] = useState(initialCache.syncCode || '');
@@ -139,7 +137,16 @@ export default function App() {
     prep: '',
   });
 
+  // Tag initial history entry with appDepth: 0 so Back never exits PATHLOOM
   useEffect(() => {
+    if (!window.history.state || typeof window.history.state.appDepth !== 'number') {
+      window.history.replaceState(
+        { view: initialRoute.view, subTab: initialRoute.subTab, appDepth: 0 },
+        '',
+        window.location.pathname
+      );
+    }
+
     const handlePopState = () => {
       const next = getRouteStateFromPath(window.location.pathname);
       setView(next.view);
@@ -169,12 +176,14 @@ export default function App() {
   }, [view]);
 
   const navigateTo = (target, options = {}) => {
-    // target can be a view string (e.g., 'dashboard') or { view, subTab }
     const targetView = typeof target === 'string' ? target : target.view;
     const targetSubTab =
-      typeof target === 'string' ? (targetView === 'launchpad' ? 'resume' : 'resume') : target.subTab || 'resume';
+      typeof target === 'string' ? 'resume' : target.subTab || 'resume';
 
     const targetPath = getPathFromRouteState(targetView, targetSubTab);
+    const currentDepth =
+      typeof window.history.state?.appDepth === 'number' ? window.history.state.appDepth : 0;
+
     setView(targetView);
     setLaunchpadSubTab(targetSubTab);
 
@@ -183,15 +192,50 @@ export default function App() {
     }
 
     if (options.replace) {
-      window.history.replaceState({ view: targetView, subTab: targetSubTab }, '', targetPath);
+      window.history.replaceState(
+        { view: targetView, subTab: targetSubTab, appDepth: 0 },
+        '',
+        targetPath
+      );
     } else if (window.location.pathname !== targetPath) {
-      window.history.pushState({ view: targetView, subTab: targetSubTab }, '', targetPath);
-      setInAppHistory((prev) => [...prev, targetPath]);
+      window.history.pushState(
+        { view: targetView, subTab: targetSubTab, appDepth: currentDepth + 1 },
+        '',
+        targetPath
+      );
     }
 
     if (targetView === 'prep' && profile && selectedCareer) {
       if (!projectsData && !loading.projects) fetchProjects(profile, selectedCareer, skillGap);
       if (!prepData && !loading.prep) fetchPrep(profile, selectedCareer, skillGap);
+    }
+  };
+
+  const navigateToHomeSection = (sectionId) => {
+    if (view !== 'landing') {
+      navigateTo('landing');
+    }
+    setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
+
+  const handleExploreModule = (moduleId) => {
+    const unlockKey = moduleId === 'consistency' ? 'dashboard' : moduleId;
+    if (unlockedTabs.includes(unlockKey)) {
+      navigateTo(moduleId);
+    } else if (!profile) {
+      setOnboardingStartStep(1);
+      navigateTo('onboarding');
+    } else if (!selectedCareer) {
+      navigateTo('careers');
+    } else if (
+      !roadmap &&
+      (moduleId === 'roadmap' || moduleId === 'dashboard' || moduleId === 'consistency')
+    ) {
+      navigateTo('skill-gap');
+    } else {
+      navigateTo(moduleId);
     }
   };
 
@@ -219,8 +263,9 @@ export default function App() {
   };
 
   const handleBackNavigation = () => {
-    if (inAppHistory.length > 1) {
-      setInAppHistory((prev) => prev.slice(0, -1));
+    const depth =
+      typeof window.history.state?.appDepth === 'number' ? window.history.state.appDepth : 0;
+    if (depth > 0) {
       window.history.back();
     } else {
       navigateTo(getFallbackParent(view));
@@ -802,7 +847,6 @@ export default function App() {
     setConsistencySyncStatus('idle');
     setConsistencySyncError('');
     setOnboardingStartStep(1);
-    setInAppHistory(['/']);
     navigateTo('landing', { replace: true });
   };
 
@@ -811,11 +855,17 @@ export default function App() {
       view
     ) && !profile;
 
+  const needsCareerGuard =
+    profile &&
+    ['skill-gap', 'roadmap', 'dashboard', 'consistency', 'prep', 'launchpad'].includes(view) &&
+    !selectedCareer;
+
   return (
-    <div className="min-h-screen bg-brand-bg text-brand-ink">
+    <div className="min-h-screen flex flex-col bg-brand-bg text-brand-ink">
       <Navbar
         activeView={view}
         onNavigate={navigateTo}
+        onNavigateToSection={navigateToHomeSection}
         hasProfile={Boolean(profile)}
         unlockedTabs={unlockedTabs}
         syncCode={syncCode}
@@ -831,206 +881,238 @@ export default function App() {
         />
       )}
 
-      {view === 'landing' && (
-        <LandingPage
-          onStart={() => {
-            setOnboardingStartStep(1);
-            navigateTo('onboarding');
-          }}
-          hasSavedSession={Boolean(profile && assessment)}
-          onResume={handleResume}
-          onRestoreByCode={handleRestoreByCode}
-          restoreError={restoreError}
-          restoring={restoring}
-        />
-      )}
+      <main className="flex-1">
+        {view === 'landing' && (
+          <LandingPage
+            onStart={() => {
+              setOnboardingStartStep(1);
+              navigateTo('onboarding');
+            }}
+            hasSavedSession={Boolean(profile && assessment)}
+            onResume={handleResume}
+            onRestoreByCode={handleRestoreByCode}
+            restoreError={restoreError}
+            restoring={restoring}
+            unlockedTabs={unlockedTabs}
+            onExploreModule={handleExploreModule}
+          />
+        )}
 
-      {view === 'onboarding' && (
-        <OnboardingFlow
-          key={onboardingStartStep}
-          initialProfile={profile}
-          initialAssessment={null}
-          initialStep={onboardingStartStep}
-          onComplete={handleOnboardingComplete}
-        />
-      )}
+        {view === 'onboarding' && (
+          <OnboardingFlow
+            key={onboardingStartStep}
+            initialProfile={profile}
+            initialAssessment={null}
+            initialStep={onboardingStartStep}
+            onComplete={handleOnboardingComplete}
+          />
+        )}
 
-      {needsProfileGuard && (
-        <div className="mx-auto max-w-xl px-4 py-14 text-center">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
-            <h2 className="text-xl font-extrabold text-brand-dark">Start or Restore Your Journey</h2>
-            <p className="text-sm text-slate-600">
-              Complete the quick student onboarding &amp; skill assessment—or restore an existing
-              Sync Code from Home—to view this page.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => navigateTo('landing')}
-                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
-              >
-                Go Home
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOnboardingStartStep(1);
-                  navigateTo('onboarding');
-                }}
-                className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
-              >
-                Start Assessment
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {view === 'not-found' && (
-        <div className="mx-auto max-w-xl px-4 py-14 text-center">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">
-              404 · Route Not Found
-            </p>
-            <h2 className="text-2xl font-extrabold text-brand-dark">
-              This pathway doesn&rsquo;t exist
-            </h2>
-            <p className="text-sm text-slate-600">
-              Your saved session and progress are completely safe. Jump back Home or straight to
-              your Dashboard.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => navigateTo('landing')}
-                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
-              >
-                Go Home
-              </button>
-              {profile && roadmap && (
+        {needsProfileGuard && (
+          <div className="mx-auto max-w-xl px-4 py-14 text-center">
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
+              <h2 className="text-xl font-extrabold text-brand-dark">Start or Restore Your Journey</h2>
+              <p className="text-sm text-slate-600">
+                Complete the quick student onboarding &amp; skill assessment—or restore an existing
+                Sync Code from Home—to view this page.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => navigateTo('dashboard')}
+                  onClick={() => navigateTo('landing')}
+                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
+                >
+                  Go Home
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnboardingStartStep(1);
+                    navigateTo('onboarding');
+                  }}
                   className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
                 >
-                  Open Dashboard
+                  Start Assessment
                 </button>
-              )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {view === 'careers' && profile && assessment && (
-        <CareerExplorer
-          profile={profile}
-          assessment={assessment}
-          careersData={careersData}
-          loading={loading.careers}
-          error={errors.careers}
-          selectedCareer={selectedCareer}
-          onRetry={() => fetchCareers(profile, assessment)}
-          onEditOnboarding={() => {
-            setOnboardingStartStep(1);
-            navigateTo('onboarding');
-          }}
-          onSelectCareer={handleSelectCareer}
-        />
-      )}
+        {needsCareerGuard && (
+          <div className="mx-auto max-w-xl px-4 py-14 text-center">
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
+              <h2 className="text-xl font-extrabold text-brand-dark">Select a Target Career First</h2>
+              <p className="text-sm text-slate-600">
+                Choose one of your recommended career paths in Career Discovery to unlock skill-gap
+                analysis, roadmaps, and career preparation.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateTo('careers')}
+                className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
+              >
+                Open Career Discovery
+              </button>
+            </div>
+          </div>
+        )}
 
-      {view === 'skill-gap' && profile && (
-        <SkillGapView
-          selectedCareer={selectedCareer}
-          skillGap={skillGap}
-          loading={loading.skillGap}
-          error={errors.skillGap}
-          onRetry={() => fetchSkillGap(profile, assessment, selectedCareer)}
-          onChangeCareer={() => navigateTo('careers')}
-          onGenerateRoadmap={handleGenerateRoadmap}
-        />
-      )}
+        {view === 'not-found' && (
+          <div className="mx-auto max-w-xl px-4 py-14 text-center">
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">
+                404 · Route Not Found
+              </p>
+              <h2 className="text-2xl font-extrabold text-brand-dark">
+                This pathway doesn&rsquo;t exist
+              </h2>
+              <p className="text-sm text-slate-600">
+                Your saved session and progress are completely safe. Jump back Home or straight to
+                your Dashboard.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('landing')}
+                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 cursor-pointer"
+                >
+                  Go Home
+                </button>
+                {profile && roadmap && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('dashboard')}
+                    className="rounded-xl bg-brand-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
+                  >
+                    Open Dashboard
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
-      {view === 'roadmap' && profile && (
-        <RoadmapView
-          profile={profile}
-          selectedCareer={selectedCareer}
-          roadmap={roadmap}
-          completedWeeks={completedWeeks}
-          loading={loading.roadmap}
-          error={errors.roadmap}
-          onToggleWeek={handleToggleWeek}
-          onAdaptRoadmap={handleAdaptRoadmap}
-          onRetakeQuiz={handleRetakeQuizOnly}
-          onGoToDashboard={() => navigateTo('dashboard')}
-        />
-      )}
+        {view === 'careers' && profile && assessment && (
+          <CareerExplorer
+            profile={profile}
+            assessment={assessment}
+            careersData={careersData}
+            loading={loading.careers}
+            error={errors.careers}
+            selectedCareer={selectedCareer}
+            onRetry={() => fetchCareers(profile, assessment)}
+            onEditOnboarding={() => {
+              setOnboardingStartStep(1);
+              navigateTo('onboarding');
+            }}
+            onSelectCareer={handleSelectCareer}
+          />
+        )}
 
-      {(view === 'dashboard' || view === 'consistency') && profile && (
-        <DashboardView
-          profile={profile}
-          assessment={assessment}
-          selectedCareer={selectedCareer}
-          skillGap={skillGap}
-          roadmap={roadmap}
-          completedWeeks={completedWeeks}
-          studySessions={studySessions}
-          weeklyStudyGoal={weeklyStudyGoal}
-          roadmapStartDate={roadmapStartDate}
-          consistencySyncStatus={consistencySyncStatus}
-          consistencySyncError={consistencySyncError}
-          onSaveStudySession={handleSaveStudySession}
-          onDeleteStudySession={handleDeleteStudySession}
-          onUpdateGoalAndStartDate={handleUpdateGoalAndStartDate}
-          onRetryConsistencySync={() =>
-            syncCode ? syncPendingStudySessions(syncCode, studySessions) : null
-          }
-          onToggleWeek={handleToggleWeek}
-          onGoToRoadmap={() => navigateTo('roadmap')}
-          onGoToPrep={() => navigateTo('prep')}
-        />
-      )}
+        {view === 'skill-gap' && profile && selectedCareer && (
+          <SkillGapView
+            selectedCareer={selectedCareer}
+            skillGap={skillGap}
+            loading={loading.skillGap}
+            error={errors.skillGap}
+            onRetry={() => fetchSkillGap(profile, assessment, selectedCareer)}
+            onChangeCareer={() => navigateTo('careers')}
+            onGenerateRoadmap={handleGenerateRoadmap}
+          />
+        )}
 
-      {view === 'prep' && profile && (
-        <ProjectsAndPrepView
-          selectedCareer={selectedCareer}
-          projectsData={projectsData}
-          prepData={prepData}
-          builtProjects={builtProjects}
-          onToggleProject={handleToggleProject}
-          checkedChecklist={checkedChecklist}
-          onToggleChecklist={handleToggleChecklist}
-          loadingProjects={loading.projects}
-          loadingPrep={loading.prep}
-          errorProjects={errors.projects}
-          errorPrep={errors.prep}
-          onRetryProjects={() => fetchProjects(profile, selectedCareer, skillGap)}
-          onRetryPrep={() => fetchPrep(profile, selectedCareer, skillGap)}
-          onOpenLaunchpad={() => navigateTo({ view: 'launchpad', subTab: 'resume' })}
-        />
-      )}
+        {view === 'roadmap' && profile && selectedCareer && (
+          <RoadmapView
+            profile={profile}
+            selectedCareer={selectedCareer}
+            roadmap={roadmap}
+            completedWeeks={completedWeeks}
+            loading={loading.roadmap}
+            error={errors.roadmap}
+            onToggleWeek={handleToggleWeek}
+            onAdaptRoadmap={handleAdaptRoadmap}
+            onRetakeQuiz={handleRetakeQuizOnly}
+            onGoToDashboard={() => navigateTo('dashboard')}
+          />
+        )}
 
-      {view === 'launchpad' && profile && (
-        <OpportunityLaunchpad
-          profile={profile}
-          initialAssessment={initialAssessment || assessment}
-          latestAssessment={assessment}
-          selectedCareer={selectedCareer}
-          skillGap={skillGap}
-          roadmap={roadmap}
-          completedWeeks={completedWeeks}
-          builtProjects={builtProjects}
-          checkedChecklist={checkedChecklist}
-          resumeData={resumeData}
-          onSaveResumeData={setResumeData}
-          interviewData={interviewData}
-          onSaveInterviewData={setInterviewData}
-          opportunities={opportunities}
-          onSaveOpportunities={setOpportunities}
-          onRetakeQuiz={handleRetakeQuizOnly}
-          activeSubTab={launchpadSubTab}
-          onChangeSubTab={(tab) => navigateTo({ view: 'launchpad', subTab: tab })}
-        />
-      )}
+        {(view === 'dashboard' || view === 'consistency') && profile && selectedCareer && (
+          <DashboardView
+            profile={profile}
+            assessment={assessment}
+            selectedCareer={selectedCareer}
+            skillGap={skillGap}
+            roadmap={roadmap}
+            completedWeeks={completedWeeks}
+            studySessions={studySessions}
+            weeklyStudyGoal={weeklyStudyGoal}
+            roadmapStartDate={roadmapStartDate}
+            consistencySyncStatus={consistencySyncStatus}
+            consistencySyncError={consistencySyncError}
+            onSaveStudySession={handleSaveStudySession}
+            onDeleteStudySession={handleDeleteStudySession}
+            onUpdateGoalAndStartDate={handleUpdateGoalAndStartDate}
+            onRetryConsistencySync={() =>
+              syncCode ? syncPendingStudySessions(syncCode, studySessions) : null
+            }
+            onToggleWeek={handleToggleWeek}
+            onGoToRoadmap={() => navigateTo('roadmap')}
+            onGoToPrep={() => navigateTo('prep')}
+          />
+        )}
+
+        {view === 'prep' && profile && selectedCareer && (
+          <ProjectsAndPrepView
+            selectedCareer={selectedCareer}
+            projectsData={projectsData}
+            prepData={prepData}
+            builtProjects={builtProjects}
+            onToggleProject={handleToggleProject}
+            checkedChecklist={checkedChecklist}
+            onToggleChecklist={handleToggleChecklist}
+            loadingProjects={loading.projects}
+            loadingPrep={loading.prep}
+            errorProjects={errors.projects}
+            errorPrep={errors.prep}
+            onRetryProjects={() => fetchProjects(profile, selectedCareer, skillGap)}
+            onRetryPrep={() => fetchPrep(profile, selectedCareer, skillGap)}
+            onOpenLaunchpad={() => navigateTo({ view: 'launchpad', subTab: 'resume' })}
+          />
+        )}
+
+        {view === 'launchpad' && profile && selectedCareer && (
+          <OpportunityLaunchpad
+            profile={profile}
+            initialAssessment={initialAssessment || assessment}
+            latestAssessment={assessment}
+            selectedCareer={selectedCareer}
+            skillGap={skillGap}
+            roadmap={roadmap}
+            completedWeeks={completedWeeks}
+            builtProjects={builtProjects}
+            checkedChecklist={checkedChecklist}
+            resumeData={resumeData}
+            onSaveResumeData={setResumeData}
+            interviewData={interviewData}
+            onSaveInterviewData={setInterviewData}
+            opportunities={opportunities}
+            onSaveOpportunities={setOpportunities}
+            onRetakeQuiz={handleRetakeQuizOnly}
+            activeSubTab={launchpadSubTab}
+            onChangeSubTab={(tab) => navigateTo({ view: 'launchpad', subTab: tab })}
+          />
+        )}
+      </main>
+
+      <Footer
+        onNavigate={(target) => {
+          if (target === 'onboarding') setOnboardingStartStep(1);
+          navigateTo(target);
+        }}
+        onExploreModule={handleExploreModule}
+        onNavigateToSection={navigateToHomeSection}
+      />
     </div>
   );
 }

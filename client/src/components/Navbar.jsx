@@ -14,6 +14,7 @@ import {
   FolderGit2,
   Rocket,
   CalendarCheck,
+  ArrowRight,
 } from 'lucide-react';
 
 export function PathloomLogo() {
@@ -89,12 +90,19 @@ const WORKSPACE_ITEMS = [
   },
 ];
 
+const PUBLIC_SECTIONS = [
+  { id: 'how-it-works', label: 'How It Works' },
+  { id: 'features', label: 'Features' },
+  { id: 'faq', label: 'FAQ' },
+];
+
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2';
 
 export default function Navbar({
   activeView,
   onNavigate,
+  onNavigateToSection,
   hasProfile,
   unlockedTabs,
   syncCode,
@@ -104,7 +112,14 @@ export default function Navbar({
   const [copied, setCopied] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -139,13 +154,25 @@ export default function Navbar({
     onNavigate(target);
   };
 
+  const handleSectionClick = (sectionId) => {
+    setMobileOpen(false);
+    setDropdownOpen(false);
+    if (onNavigateToSection) onNavigateToSection(sectionId);
+  };
+
   const isWorkspaceActive = ['skill-gap', 'consistency', 'prep', 'launchpad'].includes(activeView);
   const hasAnyWorkspaceUnlocked = WORKSPACE_ITEMS.some((item) =>
     unlockedTabs.includes(item.unlockKey)
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 shadow-2xs backdrop-blur">
+    <header
+      className={`sticky top-0 z-30 border-b transition-all duration-200 backdrop-blur ${
+        scrolled
+          ? 'border-slate-200 bg-white shadow-md shadow-slate-900/5'
+          : 'border-slate-200/70 bg-white/95 shadow-none'
+      }`}
+    >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         {/* Left: Brand Logo */}
         <button
@@ -156,7 +183,7 @@ export default function Navbar({
           <PathloomLogo />
         </button>
 
-        {/* Center/Right: Desktop SaaS Navigation */}
+        {/* Desktop Navigation */}
         <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1.5">
           <button
             type="button"
@@ -172,7 +199,7 @@ export default function Navbar({
             <span>Home</span>
           </button>
 
-          {hasProfile && (
+          {hasProfile ? (
             <>
               {PRIMARY_LINKS.map((link) => {
                 const Icon = link.icon;
@@ -199,7 +226,6 @@ export default function Navbar({
                 );
               })}
 
-              {/* Organized Dropdown for Secondary & Launch Sections */}
               <div className="relative" ref={dropdownRef}>
                 <button
                   type="button"
@@ -277,40 +303,58 @@ export default function Navbar({
                   </div>
                 )}
               </div>
-            </>
-          )}
 
-          {/* Utility Cluster: Cloud Sync + Reset */}
-          {hasProfile && (
-            <div className="ml-2 flex items-center gap-1.5 border-l border-slate-200 pl-3">
-              {syncCode && (
+              <div className="ml-2 flex items-center gap-1.5 border-l border-slate-200 pl-3">
+                {syncCode && (
+                  <button
+                    type="button"
+                    onClick={copyCode}
+                    title="Copy your Cloud Sync Code"
+                    className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer ${FOCUS_RING}`}
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
+                    <span>
+                      {copied ? 'Copied!' : syncStatus === 'saving' ? 'Saving...' : syncCode}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={copyCode}
-                  title="Copy your Cloud Sync Code"
-                  className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer ${FOCUS_RING}`}
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    setMobileOpen(false);
+                    onReset();
+                  }}
+                  title="Reset journey"
+                  className={`inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-dark transition cursor-pointer ${FOCUS_RING}`}
                 >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
-                  <span>
-                    {copied ? 'Copied!' : syncStatus === 'saving' ? 'Saving...' : syncCode}
-                  </span>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
                 </button>
-              )}
-
+              </div>
+            </>
+          ) : (
+            <>
+              {PUBLIC_SECTIONS.map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => handleSectionClick(sec.id)}
+                  className={`rounded-xl px-3 py-2 text-sm font-medium text-brand-ink hover:bg-slate-100 hover:text-brand-dark transition cursor-pointer ${FOCUS_RING}`}
+                >
+                  {sec.label}
+                </button>
+              ))}
               <button
                 type="button"
-                onClick={() => {
-                  setDropdownOpen(false);
-                  setMobileOpen(false);
-                  onReset();
-                }}
-                title="Reset journey"
-                className={`inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-dark transition cursor-pointer ${FOCUS_RING}`}
+                onClick={() => handleNavClick('onboarding')}
+                className={`ml-2 inline-flex items-center gap-1.5 rounded-xl bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition cursor-pointer ${FOCUS_RING}`}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
+                <span>Start Assessment</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </>
           )}
         </nav>
 
@@ -357,7 +401,7 @@ export default function Navbar({
         <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-4 shadow-lg">
           <div className="space-y-1">
             <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Core Pathway
+              {hasProfile ? 'Core Pathway' : 'Explore Pathloom'}
             </p>
             <button
               type="button"
@@ -371,6 +415,18 @@ export default function Navbar({
               <Home className="h-4 w-4" />
               <span>Home</span>
             </button>
+
+            {!hasProfile &&
+              PUBLIC_SECTIONS.map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => handleSectionClick(sec.id)}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-brand-dark hover:bg-slate-50 transition cursor-pointer ${FOCUS_RING}`}
+                >
+                  <span>{sec.label}</span>
+                </button>
+              ))}
 
             {hasProfile &&
               [
@@ -456,9 +512,10 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => handleNavClick('onboarding')}
-              className={`flex w-full items-center justify-center rounded-xl bg-brand-accent px-4 py-3 text-sm font-semibold text-white cursor-pointer ${FOCUS_RING}`}
+              className={`flex w-full items-center justify-center gap-2 rounded-xl bg-brand-accent px-4 py-3 text-sm font-semibold text-white cursor-pointer ${FOCUS_RING}`}
             >
-              Start Your Assessment
+              <span>Start Your Assessment</span>
+              <ArrowRight className="h-4 w-4" />
             </button>
           )}
         </div>

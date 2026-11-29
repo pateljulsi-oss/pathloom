@@ -320,7 +320,7 @@ export default function LearningConsistencyTracker({
   };
 
   return (
-    <section className="space-y-6 border-t border-slate-200 pt-8">
+    <section id="consistency-tracker" className="space-y-6 border-t border-slate-200 pt-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-accent">
