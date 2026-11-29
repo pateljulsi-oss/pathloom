@@ -11,6 +11,9 @@ import {
   generateLearningRoadmap,
   generateProjectRecommendations,
   generateCareerPrep,
+  generateResumeStudio,
+  generateInterviewArenaQuestions,
+  evaluateInterviewAnswer,
 } from './aiService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -193,6 +196,75 @@ app.post('/api/career-prep', async (req, res) => {
   } catch (err) {
     console.error('/api/career-prep error:', err);
     res.status(500).json({ error: err.message || 'Failed to generate career prep guidance.' });
+  }
+});
+
+app.post('/api/launchpad/resume', async (req, res) => {
+  try {
+    const {
+      profile,
+      assessment,
+      selectedCareer,
+      skillGap,
+      builtProjects,
+      completedWeekNumbers,
+      roadmap,
+    } = req.body;
+    const error = validateProfile(profile);
+    if (error) return res.status(400).json({ error });
+    if (!selectedCareer) return res.status(400).json({ error: 'Please select a target career.' });
+
+    const result = await generateResumeStudio(
+      profile,
+      assessment,
+      selectedCareer,
+      skillGap,
+      Array.isArray(builtProjects) ? builtProjects : [],
+      Array.isArray(completedWeekNumbers) ? completedWeekNumbers : [],
+      roadmap || null
+    );
+    res.json(result);
+  } catch (err) {
+    console.error('/api/launchpad/resume error:', err);
+    res.status(500).json({ error: err.message || 'Failed to generate Resume Studio content.' });
+  }
+});
+
+app.post('/api/launchpad/interview-questions', async (req, res) => {
+  try {
+    const { profile, selectedCareer, skillGap } = req.body;
+    const error = validateProfile(profile);
+    if (error) return res.status(400).json({ error });
+    if (!selectedCareer) return res.status(400).json({ error: 'Please select a target career.' });
+
+    const result = await generateInterviewArenaQuestions(profile, selectedCareer, skillGap);
+    res.json(result);
+  } catch (err) {
+    console.error('/api/launchpad/interview-questions error:', err);
+    res.status(500).json({ error: err.message || 'Failed to generate interview questions.' });
+  }
+});
+
+app.post('/api/launchpad/evaluate-answer', async (req, res) => {
+  try {
+    const { profile, selectedCareer, questionObj, studentAnswer } = req.body;
+    const error = validateProfile(profile);
+    if (error) return res.status(400).json({ error });
+    if (!questionObj?.question) return res.status(400).json({ error: 'Question details are required.' });
+    if (!studentAnswer || String(studentAnswer).trim().length < 10) {
+      return res.status(400).json({ error: 'Please write a fuller answer (at least 10 characters) before submitting.' });
+    }
+
+    const result = await evaluateInterviewAnswer(
+      profile,
+      selectedCareer,
+      questionObj,
+      String(studentAnswer).trim()
+    );
+    res.json(result);
+  } catch (err) {
+    console.error('/api/launchpad/evaluate-answer error:', err);
+    res.status(500).json({ error: err.message || 'Failed to evaluate your interview answer.' });
   }
 });
 

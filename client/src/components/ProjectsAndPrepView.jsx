@@ -11,37 +11,49 @@ import {
   Rocket,
   ChevronDown,
   ChevronUp,
+  ArrowRight,
 } from 'lucide-react';
 
 export default function ProjectsAndPrepView({
   selectedCareer,
   projectsData,
   prepData,
+  builtProjects = [],
+  onToggleProject,
+  checkedChecklist = [],
+  onToggleChecklist,
   loadingProjects,
   loadingPrep,
   errorProjects,
   errorPrep,
   onRetryProjects,
   onRetryPrep,
+  onOpenLaunchpad,
 }) {
-  const [builtProjects, setBuiltProjects] = useState([]);
-  const [checkedChecklist, setCheckedChecklist] = useState([]);
   const [openQuestionIdx, setOpenQuestionIdx] = useState(0);
-
-  const toggleProject = (title) => {
-    setBuiltProjects((prev) =>
-      prev.includes(title) ? prev.filter((p) => p !== title) : [...prev, title]
-    );
-  };
-
-  const toggleChecklistItem = (item) => {
-    setCheckedChecklist((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
-  };
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-10">
+      {/* Launchpad Bridge Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-brand-dark p-5 text-white">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+            Next Step After Building Projects
+          </p>
+          <p className="mt-1 text-sm sm:text-base font-bold">
+            Open Opportunity Launchpad for editable Resume Studio, Interview Arena &amp; Job Tracker
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenLaunchpad}
+          className="inline-flex items-center gap-2 rounded-xl bg-brand-accent px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-brand-accent-hover cursor-pointer"
+        >
+          Open Opportunity Launchpad
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </div>
+
       {/* SECTION 1: PRACTICAL PROJECTS */}
       <section className="space-y-5">
         <div>
@@ -52,16 +64,14 @@ export default function ProjectsAndPrepView({
             Recommended Projects for {selectedCareer}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            Selected specifically to match your experience level and close your priority skill gaps.
+            Mark projects as built—they save to your cloud profile and feed directly into your Resume Studio!
           </p>
         </div>
 
         {loadingProjects && (
           <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
             <div className="mx-auto mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-200 border-t-brand-accent" />
-            <p className="text-sm font-semibold text-brand-dark">
-              Curating practical projects...
-            </p>
+            <p className="text-sm font-semibold text-brand-dark">Curating practical projects...</p>
           </div>
         )}
 
@@ -143,7 +153,7 @@ export default function ProjectsAndPrepView({
 
                   <button
                     type="button"
-                    onClick={() => toggleProject(proj.title)}
+                    onClick={() => onToggleProject(proj.title)}
                     className={`mt-5 w-full rounded-xl px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
                       isBuilt
                         ? 'bg-emerald-600 text-white'
@@ -195,7 +205,6 @@ export default function ProjectsAndPrepView({
 
         {!loadingPrep && prepData && (
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* Resume Tips */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-brand-accent" />
@@ -208,7 +217,6 @@ export default function ProjectsAndPrepView({
               </ul>
             </div>
 
-            {/* Interactive Portfolio Checklist */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <Briefcase className="h-5 w-5 text-brand-emerald" />
@@ -221,7 +229,7 @@ export default function ProjectsAndPrepView({
                     <button
                       key={item}
                       type="button"
-                      onClick={() => toggleChecklistItem(item)}
+                      onClick={() => onToggleChecklist(item)}
                       className="flex w-full items-start gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-left text-xs sm:text-sm text-slate-700 hover:bg-slate-100 cursor-pointer"
                     >
                       {checked ? (
@@ -236,7 +244,6 @@ export default function ProjectsAndPrepView({
               </div>
             </div>
 
-            {/* Interview Preparation */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-5 w-5 text-brand-accent" />
@@ -280,7 +287,6 @@ export default function ProjectsAndPrepView({
               </div>
             </div>
 
-            {/* Internship Readiness */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <Rocket className="h-5 w-5 text-amber-500" />

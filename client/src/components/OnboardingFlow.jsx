@@ -45,8 +45,13 @@ const PREFERENCE_OPTIONS = [
   'Structured weekly checklists',
 ];
 
-export default function OnboardingFlow({ initialProfile, initialAssessment, onComplete }) {
-  const [step, setStep] = useState(1);
+export default function OnboardingFlow({
+  initialProfile,
+  initialAssessment,
+  initialStep = 1,
+  onComplete,
+}) {
+  const [step, setStep] = useState(initialStep);
   const [error, setError] = useState('');
 
   const [profile, setProfile] = useState(

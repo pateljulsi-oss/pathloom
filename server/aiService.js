@@ -468,3 +468,121 @@ Top Gaps: ${(skillGap?.missingSkills || []).map((m) => m.skill).join(', ')}`;
   const { data, modelUsed } = await generateStructuredJson(prompt, schema);
   return { ...data, modelUsed };
 }
+
+export async function generateResumeStudio(
+  profile,
+  assessment,
+  selectedCareer,
+  skillGap,
+  builtProjects = [],
+  completedWeekNumbers = [],
+  roadmap = null
+) {
+  const completedThemes = (roadmap?.weeks || [])
+    .filter((w) => completedWeekNumbers.includes(w.weekNumber))
+    .map((w) => ({ week: w.weekNumber, theme: w.theme, miniProject: w.miniProject }));
+
+  const schema = {
+    type: 'object',
+    properties: {
+      honestyNotice: { type: 'string' },
+      resumeBullets: { type: 'array', items: { type: 'string' } },
+      projectDescriptions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            projectTitle: { type: 'string' },
+            description: { type: 'string' },
+            sourceEvidence: { type: 'string' },
+          },
+          required: ['projectTitle', 'description', 'sourceEvidence'],
+        },
+      },
+      missingSections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            section: { type: 'string' },
+            whyItMatters: { type: 'string' },
+            actionToTake: { type: 'string' },
+          },
+          required: ['section', 'whyItMatters', 'actionToTake'],
+        },
+      },
+    },
+    required: ['honestyNotice', 'resumeBullets', 'projectDescriptions', 'missingSections'],
+  };
+
+  const prompt = `You are Pathloom's Resume Studio assistant for a student targeting "${selectedCareer}".
+STRICT HONESTY RULES:
+1. NEVER invent qualifications, work experience, internships, degrees, certifications, metrics, or projects the student has not done.
+2. Base resumeBullets ONLY on the student's actual educationLevel, currentSkills, assessment strengths, completed roadmap milestones, and builtProjects listed below.
+3. For projectDescriptions: ONLY describe projects present in builtProjects or completedMilestones. If BOTH are empty, return an empty projectDescriptions array and explain in honestyNotice that they should mark a project as built or complete a week milestone first.
+4. For missingSections: clearly identify resume gaps (e.g., GitHub links, portfolio URL, quantified project outcomes, missing high-priority skills for ${selectedCareer}).
+
+Student Data:
+${formatStudentContext(profile, assessment)}
+
+Built Projects Marked by Student: ${JSON.stringify(builtProjects)}
+Completed Weekly Milestones: ${JSON.stringify(completedThemes)}
+Top Skill Gaps: ${JSON.stringify((skillGap?.missingSkills || []).map((m) => m.skill))}`;
+
+  const { data, modelUsed } = await generateStructuredJson(prompt, schema);
+  return { ...data, modelUsed };
+}
+
+export async function generateInterviewArenaQuestions(profile, selectedCareer, skillGap) {
+  const schema = {
+    type: 'object',
+    properties: {
+      questions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            type: { type: 'string', enum: ['Technical', 'Behavioural'] },
+            topic: { type: 'string' },
+            question: { type: 'string' },
+            evaluationCriteria: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['id', 'type', 'topic', 'question', 'evaluationCriteria'],
+        },
+      },
+    },
+    required: ['questions'],
+  };
+
+  const prompt = `Generate 5 realistic interview questions (3 Technical, 2 Behavioural) for a ${profile.experienceLevel} candidate preparing for "${selectedCareer}".
+Tailor technical topics to their skill level (${profile.experienceLevel}), existing skills (${(profile.currentSkills || []).join(', ')}), and skill gaps (${(skillGap?.missingSkills || []).map((m) => m.skill).join(', ')}).
+Include 3 concise evaluationCriteria per question.`;
+
+  const { data, modelUsed } = await generateStructuredJson(prompt, schema);
+  return { ...data, modelUsed };
+}
+
+export async function evaluateInterviewAnswer(profile, selectedCareer, questionObj, studentAnswer) {
+  const schema = {
+    type: 'object',
+    properties: {
+      rating: { type: 'string', enum: ['Strong', 'Developing', 'Needs Improvement'] },
+      criteriaMet: { type: 'array', items: { type: 'string' } },
+      feedback: { type: 'string' },
+      missingConcepts: { type: 'array', items: { type: 'string' } },
+      suggestedImprovement: { type: 'string' },
+    },
+    required: ['rating', 'criteriaMet', 'feedback', 'missingConcepts', 'suggestedImprovement'],
+  };
+
+  const prompt = `Evaluate this ${profile.experienceLevel}-level student's interview answer fairly and constructively for "${selectedCareer}".
+Question (${questionObj.type} - ${questionObj.topic}): "${questionObj.question}"
+Evaluation Criteria: ${JSON.stringify(questionObj.evaluationCriteria || [])}
+Student Answer: "${studentAnswer}"
+
+Be honest, encouraging, and specific. Never fabricate qualifications in suggestedImprovement—focus on structure, clarity, and technical accuracy.`;
+
+  const { data, modelUsed } = await generateStructuredJson(prompt, schema);
+  return { ...data, modelUsed };
+}

@@ -49,6 +49,7 @@ const NAV_TABS = [
   { id: 'roadmap', label: 'Roadmap' },
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'prep', label: 'Projects & Prep' },
+  { id: 'launchpad', label: 'Launchpad' },
 ];
 
 export default function Navbar({

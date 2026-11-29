@@ -7,12 +7,14 @@ import SkillGapView from './components/SkillGapView';
 import RoadmapView from './components/RoadmapView';
 import DashboardView from './components/DashboardView';
 import ProjectsAndPrepView from './components/ProjectsAndPrepView';
+import OpportunityLaunchpad from './components/OpportunityLaunchpad';
 
 const STORAGE_KEY = 'pathloom_student_state_v1';
 
 export default function App() {
   const [savedLoaded, setSavedLoaded] = useState(false);
   const [view, setView] = useState('landing');
+  const [onboardingStartStep, setOnboardingStartStep] = useState(1);
 
   const [syncCode, setSyncCode] = useState('');
   const [syncStatus, setSyncStatus] = useState('idle');
@@ -20,6 +22,7 @@ export default function App() {
   const [restoring, setRestoring] = useState(false);
 
   const [profile, setProfile] = useState(null);
+  const [initialAssessment, setInitialAssessment] = useState(null);
   const [assessment, setAssessment] = useState(null);
   const [careersData, setCareersData] = useState(null);
   const [selectedCareer, setSelectedCareer] = useState('');
@@ -28,6 +31,13 @@ export default function App() {
   const [completedWeeks, setCompletedWeeks] = useState([]);
   const [projectsData, setProjectsData] = useState(null);
   const [prepData, setPrepData] = useState(null);
+
+  // Launchpad & persistent portfolio state
+  const [builtProjects, setBuiltProjects] = useState([]);
+  const [checkedChecklist, setCheckedChecklist] = useState([]);
+  const [opportunities, setOpportunities] = useState([]);
+  const [resumeData, setResumeData] = useState(null);
+  const [interviewData, setInterviewData] = useState(null);
 
   const [loading, setLoading] = useState({
     careers: false,
@@ -51,7 +61,10 @@ export default function App() {
         const parsed = JSON.parse(raw);
         if (parsed.syncCode) setSyncCode(parsed.syncCode);
         if (parsed.profile) setProfile(parsed.profile);
-        if (parsed.assessment) setAssessment(parsed.assessment);
+        if (parsed.assessment) {
+          setAssessment(parsed.assessment);
+          setInitialAssessment(parsed.initialAssessment || parsed.assessment);
+        }
         if (parsed.careersData) setCareersData(parsed.careersData);
         if (parsed.selectedCareer) setSelectedCareer(parsed.selectedCareer);
         if (parsed.skillGap) setSkillGap(parsed.skillGap);
@@ -59,6 +72,11 @@ export default function App() {
         if (Array.isArray(parsed.completedWeeks)) setCompletedWeeks(parsed.completedWeeks);
         if (parsed.projectsData) setProjectsData(parsed.projectsData);
         if (parsed.prepData) setPrepData(parsed.prepData);
+        if (Array.isArray(parsed.builtProjects)) setBuiltProjects(parsed.builtProjects);
+        if (Array.isArray(parsed.checkedChecklist)) setCheckedChecklist(parsed.checkedChecklist);
+        if (Array.isArray(parsed.opportunities)) setOpportunities(parsed.opportunities);
+        if (parsed.resumeData) setResumeData(parsed.resumeData);
+        if (parsed.interviewData) setInterviewData(parsed.interviewData);
       }
     } catch {
       // Ignore corrupt storage
@@ -67,7 +85,6 @@ export default function App() {
     }
   }, []);
 
-  // Save locally + sync to Supabase cloud
   useEffect(() => {
     if (!savedLoaded) return;
     if (!profile) {
@@ -78,6 +95,7 @@ export default function App() {
     const payload = {
       syncCode,
       profile,
+      initialAssessment: initialAssessment || assessment,
       assessment,
       careersData,
       selectedCareer,
@@ -86,6 +104,11 @@ export default function App() {
       completedWeeks,
       projectsData,
       prepData,
+      builtProjects,
+      checkedChecklist,
+      opportunities,
+      resumeData,
+      interviewData,
     };
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -121,6 +144,7 @@ export default function App() {
     savedLoaded,
     syncCode,
     profile,
+    initialAssessment,
     assessment,
     careersData,
     selectedCareer,
@@ -129,13 +153,18 @@ export default function App() {
     completedWeeks,
     projectsData,
     prepData,
+    builtProjects,
+    checkedChecklist,
+    opportunities,
+    resumeData,
+    interviewData,
   ]);
 
   const unlockedTabs = [
     ...(careersData ? ['careers'] : []),
     ...(skillGap || loading.skillGap ? ['skill-gap'] : []),
     ...(roadmap || loading.roadmap ? ['roadmap', 'dashboard'] : []),
-    ...(skillGap ? ['prep'] : []),
+    ...(skillGap ? ['prep', 'launchpad'] : []),
   ];
 
   async function fetchCareers(prof, assess) {
@@ -250,6 +279,7 @@ export default function App() {
       setSyncCode(result.sessionCode);
       setProfile(d.profile || null);
       setAssessment(d.assessment || null);
+      setInitialAssessment(d.initialAssessment || d.assessment || null);
       setCareersData(d.careersData || null);
       setSelectedCareer(d.selectedCareer || '');
       setSkillGap(d.skillGap || null);
@@ -257,6 +287,11 @@ export default function App() {
       setCompletedWeeks(Array.isArray(d.completedWeeks) ? d.completedWeeks : []);
       setProjectsData(d.projectsData || null);
       setPrepData(d.prepData || null);
+      setBuiltProjects(Array.isArray(d.builtProjects) ? d.builtProjects : []);
+      setCheckedChecklist(Array.isArray(d.checkedChecklist) ? d.checkedChecklist : []);
+      setOpportunities(Array.isArray(d.opportunities) ? d.opportunities : []);
+      setResumeData(d.resumeData || null);
+      setInterviewData(d.interviewData || null);
 
       if (d.roadmap) setView('dashboard');
       else if (d.skillGap) setView('skill-gap');
@@ -279,6 +314,9 @@ export default function App() {
 
   const handleOnboardingComplete = (completedProfile, completedAssessment) => {
     setProfile(completedProfile);
+    if (!initialAssessment) {
+      setInitialAssessment(completedAssessment);
+    }
     setAssessment(completedAssessment);
     setSelectedCareer('');
     setSkillGap(null);
@@ -286,6 +324,7 @@ export default function App() {
     setCompletedWeeks([]);
     setProjectsData(null);
     setPrepData(null);
+    setResumeData(null);
     setView('careers');
     fetchCareers(completedProfile, completedAssessment);
   };
@@ -299,6 +338,8 @@ export default function App() {
       setCompletedWeeks([]);
       setProjectsData(null);
       setPrepData(null);
+      setResumeData(null);
+      setInterviewData(null);
       fetchSkillGap(profile, assessment, careerTitle);
     }
   };
@@ -329,6 +370,23 @@ export default function App() {
     );
   };
 
+  const handleToggleProject = (title) => {
+    setBuiltProjects((prev) =>
+      prev.includes(title) ? prev.filter((p) => p !== title) : [...prev, title]
+    );
+  };
+
+  const handleToggleChecklist = (item) => {
+    setCheckedChecklist((prev) =>
+      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
+    );
+  };
+
+  const handleRetakeQuizOnly = () => {
+    setOnboardingStartStep(4);
+    setView('onboarding');
+  };
+
   const handleResume = () => {
     if (roadmap) setView('dashboard');
     else if (skillGap) setView('skill-gap');
@@ -340,6 +398,7 @@ export default function App() {
     localStorage.removeItem(STORAGE_KEY);
     setSyncCode('');
     setProfile(null);
+    setInitialAssessment(null);
     setAssessment(null);
     setCareersData(null);
     setSelectedCareer('');
@@ -348,6 +407,12 @@ export default function App() {
     setCompletedWeeks([]);
     setProjectsData(null);
     setPrepData(null);
+    setBuiltProjects([]);
+    setCheckedChecklist([]);
+    setOpportunities([]);
+    setResumeData(null);
+    setInterviewData(null);
+    setOnboardingStartStep(1);
     setView('landing');
   };
 
@@ -365,7 +430,10 @@ export default function App() {
 
       {view === 'landing' && (
         <LandingPage
-          onStart={() => setView('onboarding')}
+          onStart={() => {
+            setOnboardingStartStep(1);
+            setView('onboarding');
+          }}
           hasSavedSession={Boolean(profile && assessment)}
           onResume={handleResume}
           onRestoreByCode={handleRestoreByCode}
@@ -376,8 +444,10 @@ export default function App() {
 
       {view === 'onboarding' && (
         <OnboardingFlow
+          key={onboardingStartStep}
           initialProfile={profile}
-          initialAssessment={assessment}
+          initialAssessment={null}
+          initialStep={onboardingStartStep}
           onComplete={handleOnboardingComplete}
         />
       )}
@@ -391,7 +461,10 @@ export default function App() {
           error={errors.careers}
           selectedCareer={selectedCareer}
           onRetry={() => fetchCareers(profile, assessment)}
-          onEditOnboarding={() => setView('onboarding')}
+          onEditOnboarding={() => {
+            setOnboardingStartStep(1);
+            setView('onboarding');
+          }}
           onSelectCareer={handleSelectCareer}
         />
       )}
@@ -418,7 +491,7 @@ export default function App() {
           error={errors.roadmap}
           onToggleWeek={handleToggleWeek}
           onAdaptRoadmap={handleAdaptRoadmap}
-          onRetakeQuiz={() => setView('onboarding')}
+          onRetakeQuiz={handleRetakeQuizOnly}
           onGoToDashboard={() => handleNavigate('dashboard')}
         />
       )}
@@ -442,12 +515,38 @@ export default function App() {
           selectedCareer={selectedCareer}
           projectsData={projectsData}
           prepData={prepData}
+          builtProjects={builtProjects}
+          onToggleProject={handleToggleProject}
+          checkedChecklist={checkedChecklist}
+          onToggleChecklist={handleToggleChecklist}
           loadingProjects={loading.projects}
           loadingPrep={loading.prep}
           errorProjects={errors.projects}
           errorPrep={errors.prep}
           onRetryProjects={() => fetchProjects(profile, selectedCareer, skillGap)}
           onRetryPrep={() => fetchPrep(profile, selectedCareer, skillGap)}
+          onOpenLaunchpad={() => handleNavigate('launchpad')}
+        />
+      )}
+
+      {view === 'launchpad' && profile && (
+        <OpportunityLaunchpad
+          profile={profile}
+          initialAssessment={initialAssessment || assessment}
+          latestAssessment={assessment}
+          selectedCareer={selectedCareer}
+          skillGap={skillGap}
+          roadmap={roadmap}
+          completedWeeks={completedWeeks}
+          builtProjects={builtProjects}
+          checkedChecklist={checkedChecklist}
+          resumeData={resumeData}
+          onSaveResumeData={setResumeData}
+          interviewData={interviewData}
+          onSaveInterviewData={setInterviewData}
+          opportunities={opportunities}
+          onSaveOpportunities={setOpportunities}
+          onRetakeQuiz={handleRetakeQuizOnly}
         />
       )}
     </div>
